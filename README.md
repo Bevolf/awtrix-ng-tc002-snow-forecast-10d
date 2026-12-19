@@ -1,5 +1,7 @@
 # AWTRIX NG TC002 Snow Forecast (10 Days)
 
+![Vorschau](preview.png)
+
 Ein Home-Assistant-Blueprint, der eine **10-Tage-Schneevorhersage** der Integration [open_meteo_snow](https://github.com/tzwickl/open_meteo_snow) als Balken- oder Liniendiagramm auf einem oder mehreren **Ulanzi TC002** Displays mit **AWTRIX NG** anzeigt.
 
 Sobald der verknüpfte Toggle-Helper ausgeschaltet wird, wird die App automatisch wieder vom Display entfernt.
