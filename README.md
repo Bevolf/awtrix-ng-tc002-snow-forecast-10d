@@ -21,7 +21,11 @@ Sobald der verknüpfte Toggle-Helper ausgeschaltet wird, wird die App automatisc
 
 ## Installation
 
+[![Open your Home Assistant instance and show the blueprint import dialog with a specific blueprint pre-filled.](https://my.home-assistant.io/badges/blueprint_import.svg)](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fgithub.com%2FBevolf%2Fawtrix-ng-snow-forecast-tc002%2Fblob%2Fmain%2Fawtrix_ng_tc002_snow_forecast_10d.yaml)
+
+Alternativ manuell:
+
 1. Öffne in Home Assistant **Einstellungen → Automatisierungen & Szenen → Blaupausen**.
 2. Klicke auf **Blaupause importieren** und füge die GitHub-URL der YAML-Datei ein:
    ```text
-   [https://github.com/Bevolf/](https://github.com/Bevolf/)<DEIN_REPO>/blob/main/<PFAD_ZUR_YAML>/awtrix_ng_tc002_snow_forecast_10d.yaml
+   [https://github.com/Bevolf/awtrix-ng-snow-forecast-tc002/blob/main/awtrix_ng_tc002_snow_forecast_10d.yaml](https://github.com/Bevolf/awtrix-ng-snow-forecast-tc002/blob/main/awtrix_ng_tc002_snow_forecast_10d.yaml)
