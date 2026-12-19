@@ -1,0 +1,617 @@
+blueprint:
+  name: AWTRIX NG TC002 Snow Forecast (10 Days)
+  description: >-
+    Shows a 10-day snow forecast from open_meteo_snow as a bar or line chart on
+    one or more Ulanzi TC002 displays running AWTRIX NG while a toggle helper is
+    on, and removes the app again when the toggle goes off. Supports the
+    open_meteo_snow forecast mapping (date -> cm), with an optional weather
+    entity fallback.
+  domain: automation
+  homeassistant:
+    min_version: 2025.2.0
+  input:
+    awtrix_displays:
+      name: AWTRIX Displays
+      description: >-
+        Select the target Ulanzi TC002 displays running AWTRIX NG. Needs HA
+        discovery enabled on each device - the blueprint reads its MQTT prefix
+        from the "MQTT prefix" sensor.
+      selector:
+        device:
+          filter:
+            - integration: mqtt
+              manufacturer: Blueforcer
+          multiple: true
+      default: []
+    extra_prefixes:
+      name: Extra MQTT prefixes
+      description: >-
+        Optional. MQTT topic prefixes of displays that are not in Home Assistant.
+        Commands go to <prefix>/cmd/apps/pushed/snow_forecast_10d.
+      selector:
+        text:
+          multiple: true
+      default: []
+    toggle_helper:
+      name: Toggle Helper
+      description: Select the Toggle Helper that will toggle the App on or off.
+      selector:
+        entity:
+          filter:
+            - domain: input_boolean
+    snow_today_sensor:
+      name: Snow Today Sensor (open_meteo_snow)
+      description: >-
+        Expected Snowfall Today sensor containing the 10-day "forecast" mapping
+        attribute (date -> snowfall in cm).
+      selector:
+        entity:
+          domain: sensor
+    snow_attr_name:
+      name: Snow Forecast Attribute Name
+      description: Attribute on the Snow Today Sensor containing the forecast mapping/list.
+      default: "forecast"
+      selector:
+        text:
+    snow_tomorrow_sensor:
+      name: Snow Tomorrow Sensor (Optional Fallback)
+      description: Only used if the forecast attribute is missing.
+      default: ""
+      selector:
+        entity:
+          domain: sensor
+    my_sensor:
+      name: Weather Sensor (Optional)
+      description: Optional weather entity used for the weather icon (if Fixed Icon is empty).
+      default: ""
+      selector:
+        entity:
+          domain: weather
+    snow_scale_multiplier:
+      name: Chart Value Multiplier
+      description: >-
+        Multiplier applied to snow values before rounding to integer chart bars
+        (e.g. 10 for 0.1 cm precision, 1 for whole cm).
+      default: 10
+      selector:
+        number:
+          min: 1
+          max: 1000
+          step: 1
+    fixed_icon:
+      name: Icon Name (Optional)
+      description: >-
+        AWTRIX NG icon name, ID or PNG/JPEG URL (e.g. "snow"). Leave empty to
+        use the weather sensor state as icon name.
+      default: "snow"
+      selector:
+        text:
+    icon_width:
+      name: Icon Width (Optional)
+      description: Width in pixels reserved for the main icon (1 - 50). Default is 16.
+      selector:
+        text:
+          type: number
+      default: ""
+    icon_height:
+      name: Icon Height (Optional)
+      description: Height in pixels reserved for the main icon (1 - 16). Default is 16.
+      selector:
+        text:
+          type: number
+      default: ""
+
+    top_line_section:
+      name: Top line (text)
+      icon: mdi:format-align-top
+      collapsed: false
+      input:
+        top_text:
+          name: Top Line Text
+          description: Optional text above the snow graph, e.g. "Snow 10d". Leave empty for one large line.
+          selector:
+            text:
+          default: "Snow 10d"
+        top_icon:
+          name: Top Line Icon (Optional)
+          description: Optional 8x8 icon ID or URL shown at the left of the top line.
+          selector:
+            text:
+          default: ""
+        top_font:
+          name: Top Line Font
+          selector:
+            select:
+              options:
+                - label: "Small (default)"
+                  value: "small"
+                - label: "Large"
+                  value: "large"
+                - label: "Matrix Light 6"
+                  value: "matrix-light6"
+                - label: "Matrix Light 6x"
+                  value: "matrix-light6x"
+                - label: "Matrix Light 8"
+                  value: "matrix-light8"
+                - label: "Matrix Light 8x"
+                  value: "matrix-light8x"
+                - label: "Matrix Light 8x6"
+                  value: "matrix-light8x6"
+                - label: "Matrix Chunky 6"
+                  value: "matrix-chunky6"
+                - label: "Matrix Chunky 6x"
+                  value: "matrix-chunky6x"
+                - label: "Matrix Chunky 8"
+                  value: "matrix-chunky8"
+                - label: "Matrix Chunky 8x"
+                  value: "matrix-chunky8x"
+                - label: "Matrix Chunky 8x6"
+                  value: "matrix-chunky8x6"
+              mode: dropdown
+          default: "small"
+        top_color:
+          name: Top Line Color
+          selector:
+            color_rgb:
+          default: [200, 235, 255]
+        top_bg_color:
+          name: Top Line Background Color
+          selector:
+            color_rgb:
+          default: [0, 0, 0]
+        top_rainbow:
+          name: Top Line Rainbow Colors
+          selector:
+            boolean:
+          default: false
+
+    bottom_line_section:
+      name: Bottom line (10-day snow graph)
+      icon: mdi:weather-snowy
+      collapsed: false
+      input:
+        bottom_icon:
+          name: Bottom Line Icon (Optional)
+          description: Optional 8x8 icon ID or URL shown at the left of the bottom line.
+          selector:
+            text:
+          default: ""
+        graph_type:
+          name: Graph Type
+          selector:
+            select:
+              options:
+                - label: "Bar Chart"
+                  value: "barChart"
+                - label: "Line Chart"
+                  value: "lineChart"
+              mode: dropdown
+          default: "barChart"
+        graph_color:
+          name: Graph Color
+          selector:
+            color_rgb:
+          default: [160, 220, 255]
+        autoscale:
+          name: Autoscale
+          selector:
+            boolean:
+          default: true
+        my_text:
+          name: Custom Text
+          description: Shown instead of the graph when all 10 days are 0.
+          selector:
+            text:
+          default: "No snow 10d"
+        bottom_font:
+          name: Bottom Line Font
+          selector:
+            select:
+              options:
+                - label: "Small (default)"
+                  value: "small"
+                - label: "Large"
+                  value: "large"
+                - label: "Matrix Light 6"
+                  value: "matrix-light6"
+                - label: "Matrix Light 6x"
+                  value: "matrix-light6x"
+                - label: "Matrix Light 8"
+                  value: "matrix-light8"
+                - label: "Matrix Light 8x"
+                  value: "matrix-light8x"
+                - label: "Matrix Light 8x6"
+                  value: "matrix-light8x6"
+                - label: "Matrix Chunky 6"
+                  value: "matrix-chunky6"
+                - label: "Matrix Chunky 6x"
+                  value: "matrix-chunky6x"
+                - label: "Matrix Chunky 8"
+                  value: "matrix-chunky8"
+                - label: "Matrix Chunky 8x"
+                  value: "matrix-chunky8x"
+                - label: "Matrix Chunky 8x6"
+                  value: "matrix-chunky8x6"
+              mode: dropdown
+          default: "small"
+        bottom_bg_color:
+          name: Bottom Line Background Color
+          selector:
+            color_rgb:
+          default: [0, 0, 0]
+        show_rainbow:
+          name: Bottom Line Rainbow Colors
+          selector:
+            boolean:
+          default: false
+
+    layout_section:
+      name: Layout options
+      icon: mdi:view-dashboard-outline
+      collapsed: true
+      input:
+        display_mode:
+          name: Display Mode
+          selector:
+            select:
+              options:
+                - label: "Two lines"
+                  value: "two"
+                - label: "One large line"
+                  value: "one"
+              mode: dropdown
+          default: "two"
+        text_align:
+          name: Text Alignment
+          selector:
+            select:
+              options:
+                - label: "Left"
+                  value: "start"
+                - label: "Center"
+                  value: "center"
+                - label: "Right"
+                  value: "end"
+              mode: dropdown
+          default: "start"
+        text_case:
+          name: Text Case
+          selector:
+            select:
+              options:
+                - label: "Use global setting"
+                  value: "inherit"
+                - label: "Force Uppercase"
+                  value: "upper"
+                - label: "Show as you entered it"
+                  value: "asTyped"
+              mode: dropdown
+          default: "inherit"
+        background_color:
+          name: Background Color
+          selector:
+            color_rgb:
+          default: [0, 0, 0]
+        use_gradient:
+          name: Background Gradient
+          selector:
+            boolean:
+          default: false
+        gradient_top:
+          name: Gradient Top Color
+          selector:
+            color_rgb:
+          default: [0, 15, 45]
+        gradient_bottom:
+          name: Gradient Bottom Color
+          selector:
+            color_rgb:
+          default: [0, 0, 0]
+        effect:
+          name: Effect
+          selector:
+            select:
+              options:
+                - label: "None"
+                  value: ""
+                - label: "BrickBreaker"
+                  value: "BrickBreaker"
+                - label: "Checkerboard"
+                  value: "Checkerboard"
+                - label: "ColorWaves"
+                  value: "ColorWaves"
+                - label: "Fade"
+                  value: "Fade"
+                - label: "Fireworks"
+                  value: "Fireworks"
+                - label: "LookingEyes"
+                  value: "LookingEyes"
+                - label: "Matrix"
+                  value: "Matrix"
+                - label: "MovingLine"
+                  value: "MovingLine"
+                - label: "PingPong"
+                  value: "PingPong"
+                - label: "Pacifica"
+                  value: "Pacifica"
+                - label: "Plasma"
+                  value: "Plasma"
+                - label: "PlasmaCloud"
+                  value: "PlasmaCloud"
+                - label: "Radar"
+                  value: "Radar"
+                - label: "Ripple"
+                  value: "Ripple"
+                - label: "Snake"
+                  value: "Snake"
+                - label: "SwirlIn"
+                  value: "SwirlIn"
+                - label: "SwirlOut"
+                  value: "SwirlOut"
+                - label: "TheaterChase"
+                  value: "TheaterChase"
+                - label: "TwinklingStars"
+                  value: "TwinklingStars"
+              mode: dropdown
+          default: ""
+
+    advanced_section:
+      name: Advanced options
+      icon: mdi:cog
+      collapsed: true
+      input:
+        repeat:
+          name: Repeat
+          default: "0"
+        duration:
+          name: Duration (in seconds)
+          default: "0"
+        lifetime:
+          name: Lifetime (in seconds)
+          default: "0"
+        lifetime_expiry:
+          name: On lifetime expiry
+          selector:
+            select:
+              options:
+                - label: "Remove the app"
+                  value: "remove"
+                - label: "Mark the app as stale"
+                  value: "mark"
+              mode: dropdown
+          default: "remove"
+        scroll:
+          name: Scroll the text?
+          selector:
+            boolean:
+          default: true
+        scrollspeed:
+          name: Scroll Speed Percentage
+          selector:
+            number:
+              mode: slider
+              min: 0
+              max: 200
+          default: 100
+
+mode: queued
+max: 10
+max_exceeded: silent
+
+triggers:
+  - trigger: state
+    entity_id: !input toggle_helper
+    to: "on"
+    id: "On"
+  - trigger: state
+    entity_id: !input toggle_helper
+    to: "off"
+    id: "Off"
+  - trigger: state
+    entity_id: !input snow_today_sensor
+    id: Changes
+    for:
+      seconds: 2
+
+variables:
+  device_ids: !input awtrix_displays
+  extra_prefixes: !input extra_prefixes
+  snow_today_sensor: !input snow_today_sensor
+  snow_tomorrow_sensor: !input snow_tomorrow_sensor
+  snow_attr_name: !input snow_attr_name
+  my_sensor: !input my_sensor
+  snow_scale_multiplier: !input snow_scale_multiplier
+  fixed_icon: !input fixed_icon
+  icon_width_input: !input icon_width
+  icon_height_input: !input icon_height
+  top_text: !input top_text
+  top_icon: !input top_icon
+  top_font: !input top_font
+  top_color: !input top_color
+  top_bg_color: !input top_bg_color
+  top_bg_enabled: "{{ (top_bg_color | map('int') | list) != [0, 0, 0] }}"
+  top_rainbow: !input top_rainbow
+  bottom_icon: !input bottom_icon
+  graph_type: !input graph_type
+  graph_color: !input graph_color
+  autoscale: !input autoscale
+  my_text: !input my_text
+  bottom_font: !input bottom_font
+  bottom_bg_color: !input bottom_bg_color
+  bottom_bg_enabled: "{{ (bottom_bg_color | map('int') | list) != [0, 0, 0] }}"
+  bottom_rainbow: !input show_rainbow
+  display_mode: !input display_mode
+  text_align: !input text_align
+  text_case: !input text_case
+  background_color: !input background_color
+  use_gradient: !input use_gradient
+  gradient_top: !input gradient_top
+  gradient_bottom: !input gradient_bottom
+  effect: !input effect
+  my_repeat: !input repeat
+  my_duration: !input duration
+  my_lifetime: !input lifetime
+  lifetime_expiry: !input lifetime_expiry
+  scrolling: !input scroll
+  scroll_speed: !input scrollspeed
+  app_name: "snow_forecast_10d"
+  one_line: "{{ display_mode == 'one' or (top_text | string | trim) in ['', 'None'] }}"
+  targets: >-
+    {% set ns = namespace(t=[]) %}
+    {% for device_id in device_ids %}
+      {% set found = device_entities(device_id) | select('search', 'mqtt_prefix') | list %}
+      {% if found %}
+        {% set ns.t = ns.t + [states(found[0])] %}
+      {% endif %}
+    {% endfor %}
+    {% set ns.t = ns.t + (extra_prefixes | list) %}
+    {{ ns.t | map('trim') | reject('in', ['', 'unknown', 'unavailable']) | unique | list }}
+
+actions:
+  - choose:
+      - conditions:
+          - condition: trigger
+            id: "Off"
+        sequence:
+          - repeat:
+              for_each: "{{ targets }}"
+              sequence:
+                - action: mqtt.publish
+                  data:
+                    topic: "{{ repeat.item }}/cmd/apps/pushed/{{ app_name }}"
+                    payload: ""
+                    retain: false
+    default:
+      - condition: state
+        entity_id: !input toggle_helper
+        state: "on"
+      - variables:
+          attr_name: "{{ snow_attr_name | string | trim }}"
+          raw_attr: "{{ state_attr(snow_today_sensor, attr_name) or state_attr(snow_today_sensor, 'forecast') }}"
+          mult: "{{ snow_scale_multiplier | float(10) }}"
+          snow_10d: >-
+            {% set ns = namespace(vals=[]) %}
+            {% if raw_attr is mapping %}
+              {% for date_key, val in raw_attr | dictsort %}
+                {% if loop.index0 < 10 %}
+                  {% set ns.vals = ns.vals + [((val | float(0)) * mult) | round(0) | int] %}
+                {% endif %}
+              {% endfor %}
+            {% elif raw_attr is sequence and raw_attr is not string %}
+              {% for item in raw_attr[:10] %}
+                {% set v = (item.snowfall | default(item.snow) | default(item.precipitation) | default(0)) | float(0) if item is mapping else (item | float(0)) %}
+                {% set ns.vals = ns.vals + [((v * mult) | round(0) | int)] %}
+              {% endfor %}
+            {% else %}
+              {% set d0 = (states(snow_today_sensor) | float(0)) * mult %}
+              {% set d1 = ((states(snow_tomorrow_sensor) | float(0)) * mult) if (snow_tomorrow_sensor | string | trim) not in ['', 'None', 'unknown', 'unavailable'] else 0 %}
+              {% set ns.vals = [d0 | round(0) | int, d1 | round(0) | int] %}
+            {% endif %}
+            {% for _ in range([0, 10 - (ns.vals | length)] | max) %}
+              {% set ns.vals = ns.vals + [0] %}
+            {% endfor %}
+            {{ ns.vals[:10] }}
+          is_dry: "{{ (snow_10d | sum) <= 0 }}"
+          icon_name: >-
+            {% set fi = fixed_icon | string | trim %}
+            {% if fi not in ['', 'None'] %}
+              {{ fi }}
+            {% elif (my_sensor | string | trim) not in ['', 'None', 'unknown', 'unavailable'] %}
+              {{ states(my_sensor) }}
+            {% else %}
+              ""
+            {% endif %}
+          layout_payload: >-
+            {% set has_icon = icon_name | string | trim not in ['', 'None', 'unknown', 'unavailable'] %}
+            {% set iw = icon_width_input | string | trim | int(0) %}
+            {% set ih = icon_height_input | string | trim | int(0) %}
+            {% set icon_w = [iw if iw > 0 else 16, 50] | min %}
+            {% set icon_h = [ih if ih > 0 else 16, 16] | min %}
+            {% set icon_y = ((16 - icon_h) / 2) | int %}
+            {% set text_x = (icon_w + 1) if has_icon else 0 %}
+            {% set text_w = 52 - text_x %}
+            {% set scroll = 'static' if not scrolling else {'speed': scroll_speed | int(100)} %}
+            {% set tt = top_text | string | trim %}
+            {% set ns = namespace(regions=[]) %}
+            {% if has_icon %}
+              {% set ns.regions = ns.regions + [{'id': 'icon', 'box': [0, icon_y, icon_w, icon_h], 'icon': icon_name | string | trim}] %}
+            {% endif %}
+            {% set has_top_icon = top_icon | string | trim not in ['', 'None'] and text_w >= 10 %}
+            {% if has_top_icon %}
+              {% set ns.regions = ns.regions + [{'id': 'top_icon', 'box': [text_x, 4 if one_line else 0, 8, 8],
+                   'icon': top_icon | string | trim, 'align': 'start', 'valign': 'center'}] %}
+            {% endif %}
+            {% set top_shift = 9 if has_top_icon else 0 %}
+            {% set has_bottom_icon = bottom_icon | string | trim not in ['', 'None'] and text_w >= 10 and not one_line %}
+            {% if has_bottom_icon %}
+              {% set ns.regions = ns.regions + [{'id': 'bottom_icon', 'box': [text_x, 8, 8, 8],
+                   'icon': bottom_icon | string | trim, 'align': 'start', 'valign': 'center'}] %}
+            {% endif %}
+            {% set bottom_shift = 9 if has_bottom_icon else 0 %}
+            {% if not one_line and tt != '' %}
+              {% set region = {'id': 'top', 'box': [text_x + top_shift, 0, text_w - top_shift, 8],
+                   'text': tt, 'font': top_font, 'color': 'palette' if top_rainbow else top_color,
+                   'align': text_align, 'valign': 'center', 'textCase': text_case, 'scroll': scroll} %}
+              {% if top_rainbow %}{% set region = dict(region, palette='Rainbow') %}{% endif %}
+              {% set ns.regions = ns.regions + [region] %}
+            {% endif %}
+            {% set gx = text_x + (top_shift if one_line else bottom_shift) %}
+            {% set gy = 0 if one_line else 8 %}
+            {% set gh = 16 if one_line else 8 %}
+            {% if is_dry %}
+              {% set region = {'id': 'snow_10d', 'box': [gx, gy, text_w - (gx - text_x), gh],
+                   'text': my_text | string, 'font': bottom_font, 'color': 'palette' if bottom_rainbow else graph_color,
+                   'align': text_align, 'valign': 'center', 'textCase': text_case, 'scroll': scroll} %}
+            {% else %}
+              {% set chart = {'values': snow_10d, 'type': 'bar' if graph_type == 'barChart' else 'line'} %}
+              {% if not autoscale %}{% set chart = dict(chart, min=0, max=8) %}{% endif %}
+              {% set region = {'id': 'snow_10d', 'box': [gx, gy, text_w - (gx - text_x), gh],
+                   'chart': chart, 'color': 'palette' if bottom_rainbow else graph_color} %}
+            {% endif %}
+            {% if bottom_rainbow %}{% set region = dict(region, palette='Rainbow') %}{% endif %}
+            {% set ns.regions = ns.regions + [region] %}
+            {% set gradient_on = use_gradient and effect | string | trim == '' %}
+            {% if gradient_on %}
+              {% set g = namespace(cmds=[]) %}
+              {% for y in range(16) %}
+                {% set row = namespace(rgb=[]) %}
+                {% for i in [0, 1, 2] %}
+                  {% set row.rgb = row.rgb + [(gradient_top[i] + (gradient_bottom[i] - gradient_top[i]) * y / 15) | round(0) | int] %}
+                {% endfor %}
+                {% set g.cmds = g.cmds + [['line', 0, y, 51, y, row.rgb]] %}
+              {% endfor %}
+              {% set ns.regions = [{'id': 'background', 'box': [0, 0, 52, 16], 'draw': g.cmds}] + ns.regions %}
+            {% endif %}
+            {% set lb = namespace(r=[]) %}
+            {% set top_h = 16 if one_line else 8 %}
+            {% set bg_x = icon_w if has_icon else 0 %}
+            {% set bg_w = 52 - bg_x %}
+            {% if top_bg_enabled %}
+              {% set lb.r = lb.r + [{'id': 'top_bg', 'box': [bg_x, 0, bg_w, top_h], 'draw': [['rectFill', 0, 0, bg_w, top_h, top_bg_color]]}] %}
+            {% endif %}
+            {% if bottom_bg_enabled and not one_line %}
+              {% set lb.r = lb.r + [{'id': 'bottom_bg', 'box': [bg_x, 8, bg_w, 8], 'draw': [['rectFill', 0, 0, bg_w, 8, bottom_bg_color]]}] %}
+            {% endif %}
+            {% if gradient_on %}
+              {% set ns.regions = ns.regions[:1] + lb.r + ns.regions[1:] %}
+            {% else %}
+              {% set ns.regions = lb.r + ns.regions %}
+            {% endif %}
+            {% set layout = {'version': 1, 'regions': ns.regions} %}
+            {% if effect | string | trim != '' %}
+              {% set layout = dict(layout, effect=effect) %}
+            {% elif gradient_on %}
+              {% set layout = dict(layout, backgroundColor=[0, 0, 0]) %}
+            {% else %}
+              {% set layout = dict(layout, backgroundColor=background_color) %}
+            {% endif %}
+            {{ {'layout': layout, 'repeat': my_repeat | int(0), 'durationMs': (my_duration | int(0)) * 1000,
+                'lifetimeMs': (my_lifetime | int(0)) * 1000, 'lifetimeExpiry': lifetime_expiry} }}
+      - repeat:
+          for_each: "{{ targets }}"
+          sequence:
+            - action: mqtt.publish
+              data:
+                topic: "{{ repeat.item }}/cmd/apps/pushed/{{ app_name }}"
+                payload: "{{ layout_payload | to_json }}"
+                retain: false
