@@ -1,11 +1,42 @@
+##########
+# AWTRIX NG TC002 - Snow Forecast (10 days)
+#
+# Based on the "AWTRIX NG TC002 Rain Forecast" blueprint by Smart Home Junkie.
+##########
+#
+# HOW THIS WORKS
+# The 10-day snow forecast (open_meteo_snow, date -> cm) is drawn on the full
+# 52 x 16 TC002 display:
+#
+#   +----------------+-+-----------------------------------+
+#   |                | |  Top line: Top Line Text          |
+#   |  Weather icon  | +-----------------------------------+
+#   |    16 x 16     | |  Bottom line: snow graph (10 d)   |
+#   +----------------+-+-----------------------------------+
+#
+# DISPLAY MODE
+# "Two lines" uses the layout above. "One large line" (or an empty Top Line
+# Text) shows the icon and the graph at full height (16 px) and follows the
+# clock's Display > Text > "Enlarge apps" setting, read from the retained
+# <prefix>/state/settings message before each publish:
+#   on (or not readable within 2 s): a normal pushed app, drawn at double size
+#   off: a layout with the icon and the graph at full height
+#
+# MISSING ICONS
+# A layout with an icon the clock does not have is refused as a whole. The
+# blueprint listens for the clock's answer and then sends the app again without
+# icons, so the forecast is still shown.
+##########
+
 blueprint:
   name: AWTRIX NG TC002 Snow Forecast (10 Days)
   description: >-
     Shows a 10-day snow forecast from open_meteo_snow as a bar or line chart on
     one or more Ulanzi TC002 displays running AWTRIX NG while a toggle helper is
-    on, and removes the app again when the toggle goes off. Supports the
-    open_meteo_snow forecast mapping (date -> cm), with an optional weather
-    entity fallback.
+    on, and removes the app again when the toggle goes off. Two lines (text above
+    the graph) or one large line with the graph at full 16 pixel height.
+    Supports the open_meteo_snow forecast mapping (date -> cm), with an optional
+    fallback to the Today / Tomorrow sensors.
   domain: automation
   homeassistant:
     min_version: 2025.2.0
@@ -43,7 +74,7 @@ blueprint:
       name: Snow Today Sensor (open_meteo_snow)
       description: >-
         Expected Snowfall Today sensor containing the 10-day "forecast" mapping
-        attribute (date -> snowfall in cm).
+        attribute (date -> snowfall in cm). Days in the past are ignored.
       selector:
         entity:
           domain: sensor
@@ -62,7 +93,7 @@ blueprint:
           domain: sensor
     my_sensor:
       name: Weather Sensor (Optional)
-      description: Optional weather entity used for the weather icon (if Fixed Icon is empty).
+      description: Optional weather entity used for the icon (only if Icon Name is empty).
       default: ""
       selector:
         entity:
@@ -70,8 +101,9 @@ blueprint:
     snow_scale_multiplier:
       name: Chart Value Multiplier
       description: >-
-        Multiplier applied to snow values before rounding to integer chart bars
-        (e.g. 10 for 0.1 cm precision, 1 for whole cm).
+        Multiplier applied to the snow values (cm) before rounding to integer
+        chart values, e.g. 10 for 0.1 cm precision, 1 for whole cm. Days below
+        half a step are treated as dry.
       default: 10
       selector:
         number:
@@ -88,14 +120,19 @@ blueprint:
         text:
     icon_width:
       name: Icon Width (Optional)
-      description: Width in pixels reserved for the main icon (1 - 50). Default is 16.
+      description: >-
+        Width in pixels of the space reserved for the main icon (1 - 50). Leave
+        empty for the default 16 x 16 space. Not used in one large line when the
+        clock has "Enlarge apps" on.
       selector:
         text:
           type: number
       default: ""
     icon_height:
       name: Icon Height (Optional)
-      description: Height in pixels reserved for the main icon (1 - 16). Default is 16.
+      description: >-
+        Height in pixels of the space reserved for the main icon (1 - 16). Leave
+        empty for the default 16 x 16 space. A lower icon is centered vertically.
       selector:
         text:
           type: number
@@ -108,18 +145,24 @@ blueprint:
       input:
         top_text:
           name: Top Line Text
-          description: Optional text above the snow graph, e.g. "Snow 10d". Leave empty for one large line.
+          description: >-
+            Optional. A text above the snow graph, e.g. "Snow 10d". Leave empty
+            to show the graph on one large line (full 16 pixel height).
           selector:
             text:
-          default: "Snow 10d"
+          default: ""
         top_icon:
           name: Top Line Icon (Optional)
-          description: Optional 8x8 icon ID or URL shown at the left of the top line.
+          description: >-
+            Name or ID of an 8 x 8 icon on the clock, or the web address of a PNG
+            or JPEG picture, shown at the left of the top line. In one large line
+            it is shown in front of the graph. Leave empty for no icon.
           selector:
             text:
           default: ""
         top_font:
           name: Top Line Font
+          description: The font of the top line. Every font fits in the 8 pixel high line.
           selector:
             select:
               options:
@@ -156,11 +199,16 @@ blueprint:
           default: [200, 235, 255]
         top_bg_color:
           name: Top Line Background Color
+          description: >-
+            Black (the default) means no line background. Pick any other color to
+            give the top line its own background, from directly after the main
+            icon to the right edge. In one large line it fills the whole app.
           selector:
             color_rgb:
           default: [0, 0, 0]
         top_rainbow:
           name: Top Line Rainbow Colors
+          description: Show the top line in Rainbow colors. Overrides the Top Line Color.
           selector:
             boolean:
           default: false
@@ -172,7 +220,10 @@ blueprint:
       input:
         bottom_icon:
           name: Bottom Line Icon (Optional)
-          description: Optional 8x8 icon ID or URL shown at the left of the bottom line.
+          description: >-
+            Name or ID of an 8 x 8 icon on the clock, or the web address of a PNG
+            or JPEG picture, shown at the left of the bottom line. Not used in one
+            large line.
           selector:
             text:
           default: ""
@@ -189,22 +240,40 @@ blueprint:
           default: "barChart"
         graph_color:
           name: Graph Color
+          description: The color of the bars or the line, and of the Custom Text.
           selector:
             color_rgb:
           default: [160, 220, 255]
         autoscale:
           name: Autoscale
+          description: >-
+            On: the graph scales to the highest value, so a light snowfall still
+            fills the graph. Off: a fixed scale from 0 to Fixed Chart Maximum.
           selector:
             boolean:
           default: true
+        chart_max_cm:
+          name: Fixed Chart Maximum (cm)
+          description: >-
+            Snowfall per day in cm that fills the graph completely. Only used when
+            Autoscale is off.
+          selector:
+            number:
+              min: 1
+              max: 100
+              step: 1
+          default: 10
         my_text:
           name: Custom Text
-          description: Shown instead of the graph when all 10 days are 0.
+          description: Shown instead of the graph when no snow is expected in the next 10 days.
           selector:
             text:
-          default: "No snow 10d"
+          default: "No snow"
         bottom_font:
           name: Bottom Line Font
+          description: >-
+            The font of the Custom Text (shown when no snow is expected). Also
+            used for the whole line in one large line.
           selector:
             select:
               options:
@@ -236,11 +305,15 @@ blueprint:
           default: "small"
         bottom_bg_color:
           name: Bottom Line Background Color
+          description: >-
+            Black (the default) means no line background. Pick any other color to
+            give the bottom line its own background. Not used in one large line.
           selector:
             color_rgb:
           default: [0, 0, 0]
         show_rainbow:
           name: Bottom Line Rainbow Colors
+          description: Show the graph and the Custom Text in Rainbow colors. Overrides the Graph Color.
           selector:
             boolean:
           default: false
@@ -252,6 +325,15 @@ blueprint:
       input:
         display_mode:
           name: Display Mode
+          description: >-
+            "Two lines" shows the icon with the Top Line Text above and the snow
+            graph below; with an empty Top Line Text the app is always one large
+            line. "One large line" shows the icon and the graph (or the Custom
+            Text) at full height; the Top Line Text is not shown. One large line
+            follows the clock's Display > Text > "Enlarge apps" setting, read from
+            the clock each time the app is sent. On: icon and graph are shown at
+            double size (Icon Width and Height are not used). Off: icon and graph
+            keep their normal size and use the full 16 pixel height.
           selector:
             select:
               options:
@@ -289,11 +371,13 @@ blueprint:
           default: "inherit"
         background_color:
           name: Background Color
+          description: Ignored when the Background Gradient is on or an Effect is selected.
           selector:
             color_rgb:
           default: [0, 0, 0]
         use_gradient:
           name: Background Gradient
+          description: Vertical gradient from Gradient Top Color to Gradient Bottom Color. Ignored when an Effect is selected.
           selector:
             boolean:
           default: false
@@ -309,6 +393,7 @@ blueprint:
           default: [0, 0, 0]
         effect:
           name: Effect
+          description: Select a background effect (optional). Replaces the Background Color.
           selector:
             select:
               options:
@@ -362,12 +447,19 @@ blueprint:
       input:
         repeat:
           name: Repeat
+          description: >-
+            How many times a scrolling line runs through its box before the app
+            ends. 0 turns it off and the duration is used instead.
           default: "0"
         duration:
           name: Duration (in seconds)
+          description: Sets how long the app should be displayed. 0 is global app time.
           default: "0"
         lifetime:
           name: Lifetime (in seconds)
+          description: >-
+            How long the app stays alive before it is removed from the app cycle
+            automatically. 0 is infinite lifetime.
           default: "0"
         lifetime_expiry:
           name: On lifetime expiry
@@ -380,8 +472,15 @@ blueprint:
                   value: "mark"
               mode: dropdown
           default: "remove"
+        switch_to_app:
+          name: Switch to app on value change
+          description: Should the clock switch to the app immediately when the forecast changes?
+          selector:
+            boolean:
+          default: false
         scroll:
           name: Scroll the text?
+          description: Lets a line that does not fit move through its box.
           selector:
             boolean:
           default: true
@@ -407,6 +506,7 @@ triggers:
     entity_id: !input toggle_helper
     to: "off"
     id: "Off"
+  # No attribute set: also fires when only the forecast attribute changes.
   - trigger: state
     entity_id: !input snow_today_sensor
     id: Changes
@@ -429,12 +529,14 @@ variables:
   top_font: !input top_font
   top_color: !input top_color
   top_bg_color: !input top_bg_color
+  # A line background is drawn as soon as its color is not black.
   top_bg_enabled: "{{ (top_bg_color | map('int') | list) != [0, 0, 0] }}"
   top_rainbow: !input top_rainbow
   bottom_icon: !input bottom_icon
   graph_type: !input graph_type
   graph_color: !input graph_color
   autoscale: !input autoscale
+  chart_max_cm: !input chart_max_cm
   my_text: !input my_text
   bottom_font: !input bottom_font
   bottom_bg_color: !input bottom_bg_color
@@ -452,9 +554,11 @@ variables:
   my_duration: !input duration
   my_lifetime: !input lifetime
   lifetime_expiry: !input lifetime_expiry
+  switch_to_app: !input switch_to_app
   scrolling: !input scroll
   scroll_speed: !input scrollspeed
   app_name: "snow_forecast_10d"
+  # With an empty Top Line Text the forecast is shown on one large line.
   one_line: "{{ display_mode == 'one' or (top_text | string | trim) in ['', 'None'] }}"
   targets: >-
     {% set ns = namespace(t=[]) %}
@@ -476,31 +580,46 @@ actions:
           - repeat:
               for_each: "{{ targets }}"
               sequence:
+                # An empty payload on cmd/apps/pushed/<name> deletes the app.
                 - action: mqtt.publish
                   data:
-                    topic: "{{ repeat.item }}/cmd/apps/pushed/{{ app_name }}"
-                    payload: ""
+                    qos: 0
                     retain: false
+                    topic: "{{ repeat.item ~ '/cmd/apps/pushed/' ~ app_name }}"
+                    payload: ""
     default:
       - condition: state
         entity_id: !input toggle_helper
         state: "on"
+      # No data (restart, API outage): do not show a false "no snow".
+      - condition: not
+        conditions:
+          - condition: state
+            entity_id: !input snow_today_sensor
+            state:
+              - unavailable
+              - unknown
       - variables:
           attr_name: "{{ snow_attr_name | string | trim }}"
           raw_attr: "{{ state_attr(snow_today_sensor, attr_name) or state_attr(snow_today_sensor, 'forecast') }}"
           mult: "{{ snow_scale_multiplier | float(10) }}"
-          snow_10d: >-
+          # Next 10 days (today and later) in cm * multiplier, rounded.
+          snow_raw: >-
+            {% set today = now().strftime('%Y-%m-%d') %}
             {% set ns = namespace(vals=[]) %}
             {% if raw_attr is mapping %}
               {% for date_key, val in raw_attr | dictsort %}
-                {% if loop.index0 < 10 %}
+                {% if (ns.vals | length) < 10 and (date_key | string)[:10] >= today %}
                   {% set ns.vals = ns.vals + [((val | float(0)) * mult) | round(0) | int] %}
                 {% endif %}
               {% endfor %}
             {% elif raw_attr is sequence and raw_attr is not string %}
-              {% for item in raw_attr[:10] %}
-                {% set v = (item.snowfall | default(item.snow) | default(item.precipitation) | default(0)) | float(0) if item is mapping else (item | float(0)) %}
-                {% set ns.vals = ns.vals + [((v * mult) | round(0) | int)] %}
+              {% for item in raw_attr %}
+                {% set dk = ((item.datetime | default(item.date | default(''))) if item is mapping else '') | string %}
+                {% if (ns.vals | length) < 10 and (dk == '' or dk[:10] >= today) %}
+                  {% set v = (item.snowfall | default(item.snow | default(item.precipitation | default(0)))) | float(0) if item is mapping else (item | float(0)) %}
+                  {% set ns.vals = ns.vals + [((v * mult) | round(0) | int)] %}
+                {% endif %}
               {% endfor %}
             {% else %}
               {% set d0 = (states(snow_today_sensor) | float(0)) * mult %}
@@ -511,6 +630,7 @@ actions:
               {% set ns.vals = ns.vals + [0] %}
             {% endfor %}
             {{ ns.vals[:10] }}
+          snow_10d: "{{ snow_raw | from_json if snow_raw is string else snow_raw }}"
           is_dry: "{{ (snow_10d | sum) <= 0 }}"
           icon_name: >-
             {% set fi = fixed_icon | string | trim %}
@@ -521,8 +641,10 @@ actions:
             {% else %}
               ""
             {% endif %}
+          # AWTRIX NG layout on the full 52 x 16 pixels.
           layout_payload: >-
-            {% set has_icon = icon_name | string | trim not in ['', 'None', 'unknown', 'unavailable'] %}
+            {% set icons_on = true %}
+            {% set has_icon = icons_on and (icon_name | string | trim not in ['', 'None', 'unknown', 'unavailable']) %}
             {% set iw = icon_width_input | string | trim | int(0) %}
             {% set ih = icon_height_input | string | trim | int(0) %}
             {% set icon_w = [iw if iw > 0 else 16, 50] | min %}
@@ -536,13 +658,15 @@ actions:
             {% if has_icon %}
               {% set ns.regions = ns.regions + [{'id': 'icon', 'box': [0, icon_y, icon_w, icon_h], 'icon': icon_name | string | trim}] %}
             {% endif %}
-            {% set has_top_icon = top_icon | string | trim not in ['', 'None'] and text_w >= 10 %}
+            {# Optional 8 x 8 icons at the left of the top and bottom line. In one large
+               line only the Top Line Icon is used, in front of the graph. #}
+            {% set has_top_icon = icons_on and (top_icon | string | trim not in ['', 'None']) and text_w >= 10 %}
             {% if has_top_icon %}
               {% set ns.regions = ns.regions + [{'id': 'top_icon', 'box': [text_x, 4 if one_line else 0, 8, 8],
                    'icon': top_icon | string | trim, 'align': 'start', 'valign': 'center'}] %}
             {% endif %}
             {% set top_shift = 9 if has_top_icon else 0 %}
-            {% set has_bottom_icon = bottom_icon | string | trim not in ['', 'None'] and text_w >= 10 and not one_line %}
+            {% set has_bottom_icon = icons_on and (bottom_icon | string | trim not in ['', 'None']) and text_w >= 10 and not one_line %}
             {% if has_bottom_icon %}
               {% set ns.regions = ns.regions + [{'id': 'bottom_icon', 'box': [text_x, 8, 8, 8],
                    'icon': bottom_icon | string | trim, 'align': 'start', 'valign': 'center'}] %}
@@ -555,6 +679,8 @@ actions:
               {% if top_rainbow %}{% set region = dict(region, palette='Rainbow') %}{% endif %}
               {% set ns.regions = ns.regions + [region] %}
             {% endif %}
+            {# The snow graph (or the Custom Text when it stays dry): the bottom line, or the
+               full 16 pixel height next to the icon in one large line. #}
             {% set gx = text_x + (top_shift if one_line else bottom_shift) %}
             {% set gy = 0 if one_line else 8 %}
             {% set gh = 16 if one_line else 8 %}
@@ -564,12 +690,15 @@ actions:
                    'align': text_align, 'valign': 'center', 'textCase': text_case, 'scroll': scroll} %}
             {% else %}
               {% set chart = {'values': snow_10d, 'type': 'bar' if graph_type == 'barChart' else 'line'} %}
-              {% if not autoscale %}{% set chart = dict(chart, min=0, max=8) %}{% endif %}
+              {# Autoscale off: fixed scale from 0 to the Fixed Chart Maximum (cm * multiplier). #}
+              {% if not autoscale %}{% set chart = dict(chart, min=0, max=[((chart_max_cm | float(10)) * mult) | round(0) | int, 1] | max) %}{% endif %}
               {% set region = {'id': 'snow_10d', 'box': [gx, gy, text_w - (gx - text_x), gh],
                    'chart': chart, 'color': 'palette' if bottom_rainbow else graph_color} %}
             {% endif %}
             {% if bottom_rainbow %}{% set region = dict(region, palette='Rainbow') %}{% endif %}
             {% set ns.regions = ns.regions + [region] %}
+            {# AWTRIX NG has no gradient background, so the gradient is drawn as the FIRST
+               region: one 52-pixel line per row, blended between the top and bottom color. #}
             {% set gradient_on = use_gradient and effect | string | trim == '' %}
             {% if gradient_on %}
               {% set g = namespace(cmds=[]) %}
@@ -582,6 +711,7 @@ actions:
               {% endfor %}
               {% set ns.regions = [{'id': 'background', 'box': [0, 0, 52, 16], 'draw': g.cmds}] + ns.regions %}
             {% endif %}
+            {# Line backgrounds start right after the main icon box. #}
             {% set lb = namespace(r=[]) %}
             {% set top_h = 16 if one_line else 8 %}
             {% set bg_x = icon_w if has_icon else 0 %}
@@ -607,11 +737,220 @@ actions:
             {% endif %}
             {{ {'layout': layout, 'repeat': my_repeat | int(0), 'durationMs': (my_duration | int(0)) * 1000,
                 'lifetimeMs': (my_lifetime | int(0)) * 1000, 'lifetimeExpiry': lifetime_expiry} }}
+          # The same layout without icons, sent when the clock refuses the layout
+          # because it does not have one of the icons.
+          layout_no_icon: >-
+            {% set icons_on = false %}
+            {% set has_icon = icons_on and (icon_name | string | trim not in ['', 'None', 'unknown', 'unavailable']) %}
+            {% set iw = icon_width_input | string | trim | int(0) %}
+            {% set ih = icon_height_input | string | trim | int(0) %}
+            {% set icon_w = [iw if iw > 0 else 16, 50] | min %}
+            {% set icon_h = [ih if ih > 0 else 16, 16] | min %}
+            {% set icon_y = ((16 - icon_h) / 2) | int %}
+            {% set text_x = (icon_w + 1) if has_icon else 0 %}
+            {% set text_w = 52 - text_x %}
+            {% set scroll = 'static' if not scrolling else {'speed': scroll_speed | int(100)} %}
+            {% set tt = top_text | string | trim %}
+            {% set ns = namespace(regions=[]) %}
+            {% if has_icon %}
+              {% set ns.regions = ns.regions + [{'id': 'icon', 'box': [0, icon_y, icon_w, icon_h], 'icon': icon_name | string | trim}] %}
+            {% endif %}
+            {# Optional 8 x 8 icons at the left of the top and bottom line. In one large
+               line only the Top Line Icon is used, in front of the graph. #}
+            {% set has_top_icon = icons_on and (top_icon | string | trim not in ['', 'None']) and text_w >= 10 %}
+            {% if has_top_icon %}
+              {% set ns.regions = ns.regions + [{'id': 'top_icon', 'box': [text_x, 4 if one_line else 0, 8, 8],
+                   'icon': top_icon | string | trim, 'align': 'start', 'valign': 'center'}] %}
+            {% endif %}
+            {% set top_shift = 9 if has_top_icon else 0 %}
+            {% set has_bottom_icon = icons_on and (bottom_icon | string | trim not in ['', 'None']) and text_w >= 10 and not one_line %}
+            {% if has_bottom_icon %}
+              {% set ns.regions = ns.regions + [{'id': 'bottom_icon', 'box': [text_x, 8, 8, 8],
+                   'icon': bottom_icon | string | trim, 'align': 'start', 'valign': 'center'}] %}
+            {% endif %}
+            {% set bottom_shift = 9 if has_bottom_icon else 0 %}
+            {% if not one_line and tt != '' %}
+              {% set region = {'id': 'top', 'box': [text_x + top_shift, 0, text_w - top_shift, 8],
+                   'text': tt, 'font': top_font, 'color': 'palette' if top_rainbow else top_color,
+                   'align': text_align, 'valign': 'center', 'textCase': text_case, 'scroll': scroll} %}
+              {% if top_rainbow %}{% set region = dict(region, palette='Rainbow') %}{% endif %}
+              {% set ns.regions = ns.regions + [region] %}
+            {% endif %}
+            {# The snow graph (or the Custom Text when it stays dry): the bottom line, or the
+               full 16 pixel height next to the icon in one large line. #}
+            {% set gx = text_x + (top_shift if one_line else bottom_shift) %}
+            {% set gy = 0 if one_line else 8 %}
+            {% set gh = 16 if one_line else 8 %}
+            {% if is_dry %}
+              {% set region = {'id': 'snow_10d', 'box': [gx, gy, text_w - (gx - text_x), gh],
+                   'text': my_text | string, 'font': bottom_font, 'color': 'palette' if bottom_rainbow else graph_color,
+                   'align': text_align, 'valign': 'center', 'textCase': text_case, 'scroll': scroll} %}
+            {% else %}
+              {% set chart = {'values': snow_10d, 'type': 'bar' if graph_type == 'barChart' else 'line'} %}
+              {# Autoscale off: fixed scale from 0 to the Fixed Chart Maximum (cm * multiplier). #}
+              {% if not autoscale %}{% set chart = dict(chart, min=0, max=[((chart_max_cm | float(10)) * mult) | round(0) | int, 1] | max) %}{% endif %}
+              {% set region = {'id': 'snow_10d', 'box': [gx, gy, text_w - (gx - text_x), gh],
+                   'chart': chart, 'color': 'palette' if bottom_rainbow else graph_color} %}
+            {% endif %}
+            {% if bottom_rainbow %}{% set region = dict(region, palette='Rainbow') %}{% endif %}
+            {% set ns.regions = ns.regions + [region] %}
+            {# AWTRIX NG has no gradient background, so the gradient is drawn as the FIRST
+               region: one 52-pixel line per row, blended between the top and bottom color. #}
+            {% set gradient_on = use_gradient and effect | string | trim == '' %}
+            {% if gradient_on %}
+              {% set g = namespace(cmds=[]) %}
+              {% for y in range(16) %}
+                {% set row = namespace(rgb=[]) %}
+                {% for i in [0, 1, 2] %}
+                  {% set row.rgb = row.rgb + [(gradient_top[i] + (gradient_bottom[i] - gradient_top[i]) * y / 15) | round(0) | int] %}
+                {% endfor %}
+                {% set g.cmds = g.cmds + [['line', 0, y, 51, y, row.rgb]] %}
+              {% endfor %}
+              {% set ns.regions = [{'id': 'background', 'box': [0, 0, 52, 16], 'draw': g.cmds}] + ns.regions %}
+            {% endif %}
+            {# Line backgrounds start right after the main icon box. #}
+            {% set lb = namespace(r=[]) %}
+            {% set top_h = 16 if one_line else 8 %}
+            {% set bg_x = icon_w if has_icon else 0 %}
+            {% set bg_w = 52 - bg_x %}
+            {% if top_bg_enabled %}
+              {% set lb.r = lb.r + [{'id': 'top_bg', 'box': [bg_x, 0, bg_w, top_h], 'draw': [['rectFill', 0, 0, bg_w, top_h, top_bg_color]]}] %}
+            {% endif %}
+            {% if bottom_bg_enabled and not one_line %}
+              {% set lb.r = lb.r + [{'id': 'bottom_bg', 'box': [bg_x, 8, bg_w, 8], 'draw': [['rectFill', 0, 0, bg_w, 8, bottom_bg_color]]}] %}
+            {% endif %}
+            {% if gradient_on %}
+              {% set ns.regions = ns.regions[:1] + lb.r + ns.regions[1:] %}
+            {% else %}
+              {% set ns.regions = lb.r + ns.regions %}
+            {% endif %}
+            {% set layout = {'version': 1, 'regions': ns.regions} %}
+            {% if effect | string | trim != '' %}
+              {% set layout = dict(layout, effect=effect) %}
+            {% elif gradient_on %}
+              {% set layout = dict(layout, backgroundColor=[0, 0, 0]) %}
+            {% else %}
+              {% set layout = dict(layout, backgroundColor=background_color) %}
+            {% endif %}
+            {{ {'layout': layout, 'repeat': my_repeat | int(0), 'durationMs': (my_duration | int(0)) * 1000,
+                'lifetimeMs': (my_lifetime | int(0)) * 1000, 'lifetimeExpiry': lifetime_expiry} }}
+          # Data for the pushed app (one large line, "Enlarge apps" on): the app is
+          # 8 pixels high, so with Autoscale off the values are scaled to 0 - 8.
+          single_data: >-
+            {% set cap = [((chart_max_cm | float(10)) * mult), 1] | max %}
+            {% set ns = namespace(d=[]) %}
+            {% for v in snow_10d %}
+              {% set ns.d = ns.d + [[((v * 8 / cap) | round(0) | int), 8] | min] %}
+            {% endfor %}
+            {{ snow_10d if autoscale else ns.d }}
+          single_payload: >-
+            {# The pushed app: the icon with the snow graph, or the Custom Text when it
+               stays dry. The clock draws it at double size. #}
+            {% set p = {'chartAutoscale': autoscale,
+                 'chartColor': 'palette' if bottom_rainbow else graph_color,
+                 'text': my_text | string if is_dry else '',
+                 'textColor': 'palette' if bottom_rainbow else graph_color,
+                 'font': bottom_font, 'textAlign': text_align, 'textCase': text_case,
+                 'scroll': 'static' if not scrolling else {'speed': scroll_speed | int(100)},
+                 'repeat': my_repeat | int(0), 'durationMs': (my_duration | int(0)) * 1000,
+                 'lifetimeMs': (my_lifetime | int(0)) * 1000, 'lifetimeExpiry': lifetime_expiry} %}
+            {% if icon_name | string | trim not in ['', 'None', 'unknown', 'unavailable'] %}
+              {% set p = dict(p, icon=icon_name | string | trim) %}
+            {% endif %}
+            {% if not is_dry %}{% set p = dict(p, **{graph_type: single_data}) %}{% endif %}
+            {% if bottom_rainbow %}{% set p = dict(p, palette='Rainbow') %}{% endif %}
+            {% if top_bg_enabled %}
+              {# The line is the whole app here, so the top line background is the app's. #}
+              {% set p = dict(p, backgroundColor=top_bg_color) %}
+            {% elif effect | string | trim != '' %}
+              {% set p = dict(p, effect=effect) %}
+            {% elif use_gradient %}
+              {# Vertical gradient as draw commands on the 26 x 8 grid of an app at double size. #}
+              {% set g = namespace(cmds=[]) %}
+              {% for y in range(8) %}
+                {% set row = namespace(rgb=[]) %}
+                {% for i in [0, 1, 2] %}
+                  {% set row.rgb = row.rgb + [(gradient_top[i] + (gradient_bottom[i] - gradient_top[i]) * y / 7) | round(0) | int] %}
+                {% endfor %}
+                {% set g.cmds = g.cmds + [['line', 0, y, 25, y, row.rgb]] %}
+              {% endfor %}
+              {% set p = dict(p, backgroundColor=[0, 0, 0], draw=g.cmds, textInFront=true) %}
+            {% else %}
+              {% set p = dict(p, backgroundColor=background_color) %}
+            {% endif %}
+            {{ p }}
       - repeat:
           for_each: "{{ targets }}"
           sequence:
-            - action: mqtt.publish
-              data:
-                topic: "{{ repeat.item }}/cmd/apps/pushed/{{ app_name }}"
-                payload: "{{ layout_payload | to_json }}"
-                retain: false
+            # One large line follows the clock's "Enlarge apps" setting (Display > Text).
+            # The clock publishes its settings retained on <prefix>/state/settings, so
+            # subscribing returns them at once. On (or unknown): enlarged pushed app.
+            - if:
+                - condition: template
+                  value_template: "{{ one_line }}"
+              then:
+                - wait_for_trigger:
+                    - trigger: mqtt
+                      topic: "{{ repeat.item ~ '/state/settings' }}"
+                  timeout:
+                    seconds: 2
+                  continue_on_timeout: true
+            - choose:
+                - conditions:
+                    - condition: template
+                      value_template: >-
+                        {% set t = wait.trigger if wait is defined else none %}
+                        {% set j = t.payload_json if t is not none else none %}
+                        {{ one_line and (j.enlargeApps if (j is mapping and 'enlargeApps' in j) else true) }}
+                  sequence:
+                    - action: mqtt.publish
+                      data:
+                        qos: 0
+                        retain: false
+                        topic: "{{ repeat.item ~ '/cmd/apps/pushed/' ~ app_name }}"
+                        payload: "{{ single_payload | tojson }}"
+              default:
+                # Send the layout and listen for the clock's answer at the same time.
+                # When the clock refuses it because of an icon, send it again without icons.
+                - parallel:
+                    - sequence:
+                        - wait_for_trigger:
+                            - trigger: mqtt
+                              topic: "{{ repeat.item ~ '/cmd/apps/pushed/' ~ app_name ~ '/result' }}"
+                          timeout:
+                            seconds: 3
+                          continue_on_timeout: true
+                        - if:
+                            - condition: template
+                              value_template: >-
+                                {% set t = wait.trigger %}
+                                {% set j = t.payload_json if t is not none else none %}
+                                {{ j is mapping and j.ok is defined and not j.ok
+                                   and 'icon' in ((j.error | default({})).field | default('') | string) }}
+                          then:
+                            - action: mqtt.publish
+                              data:
+                                qos: 0
+                                retain: false
+                                topic: "{{ repeat.item ~ '/cmd/apps/pushed/' ~ app_name }}"
+                                payload: "{{ layout_no_icon | tojson }}"
+                    - sequence:
+                        - delay:
+                            milliseconds: 250
+                        - action: mqtt.publish
+                          data:
+                            qos: 0
+                            retain: false
+                            topic: "{{ repeat.item ~ '/cmd/apps/pushed/' ~ app_name }}"
+                            payload: "{{ layout_payload | tojson }}"
+            # Switch to the app when the toggle goes on, or on a value change if wanted.
+            - if:
+                - condition: template
+                  value_template: "{{ trigger.id == 'On' or switch_to_app == true }}"
+              then:
+                - action: mqtt.publish
+                  data:
+                    qos: 0
+                    retain: false
+                    topic: "{{ repeat.item ~ '/cmd/apps/switch' }}"
+                    payload: "{{ app_name }}"
